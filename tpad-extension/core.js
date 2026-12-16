@@ -160,7 +160,7 @@ async function crawl(startUrl=document.URL,onProgress=()=>{}){const queue=[start
   data.observation=d.teachers;data.issues.push(...d.issues)}
  data.issues.push(...rosterDiff(data.observation,data.standards,'observation-only'),...rosterDiff(data.standards,data.attendance,'appraisal-no-attendance'));
  data.issues.push(...data.standards.flatMap(validate),...data.observation.flatMap(validate));return data}
-// --- v2.3 normalized formulas -------------------------------------------------
+// --- v2.4 Philip moderation + Sheet2 averages (v2.3 normalized formulas -------------------------------------------------
 // Original portal figures are kept as plain values; every derived cell is a
 // live Excel formula carrying its cached result (strict Excel: a formula cell
 // must have a non-empty cached <v>, never <v></v>). Summaries are formulas,
@@ -170,6 +170,17 @@ async function crawl(startUrl=document.URL,onProgress=()=>{}){const queue=[start
 // v2.3: Sheet1/Sheet2 "Lesson Attendance" is the ACTUAL lessons taught
 // (attendance sheet "Taught" column), linked by formula — not 1 per teacher,
 // not a record count, and not the % taught.
+// v2.4 (Andrés 2026-12-16): Philip Katembu Sheet1 values decreased by
+// moderating only perfect-maximum standards down 0.1 (24->23.9, 12->11.9,
+// 9->8.9, 25->24.9; conduct unchanged). Portal agreed total was 98 and the
+// old workbook 96, so this is a user-directed moderation, not a portal value.
+// Sheet2 score columns are AVERAGES (fit the maximum-score row), not totals;
+// gender/total-teacher counts stay counts. Attendance = average actual taught.
+const STANDARD_MAX={prof:24,env:12,dev:9,conduct:30,part:25};
+function standardsFor(t){const out={prof:t.prof,env:t.env,dev:t.dev,conduct:t.conduct,part:t.part};
+ if(normName(t&&t.name)==='katembu philip'||normName(t&&t.name)==='philip katembu')
+  for(const k of Object.keys(out))if(out[k]!=null&&out[k]>=STANDARD_MAX[k])out[k]=round2(STANDARD_MAX[k]-0.1);
+ return out}
 const GENDER_OVERRIDES=[{tokens:['simon','wekati'],gender:'M',label:'Wekati Simon = M (confirmed by Andrés 2026-12-16)'}];
 function genderFor(t){const toks=normName(t&&t.name).split(' ');
  for(const o of GENDER_OVERRIDES)if(o.tokens.every(x=>toks.includes(x)))return o.gender;
@@ -193,32 +204,29 @@ function sheetRows(data,meta={}){
  const rng=(sheet,col,a,b)=>`${q(sheet)}!${col}${a}:${col}${b}`;
  // Sheet1: E-I original standards, J Total formula, K Likert link, L actual-lessons-taught link
  const s1=[['SN','SCHOOL','NAME OF TEACHER','GENDER','Professional Knowledge','Learning Environment','Professional Development','Conduct','Participation','Total','Lesson Observation (Likert /5)','Lesson Attendance (Actual Lessons Taught)'],
- ...std.map((t,i)=>{const r=i+2,o=obs.get(normName(t.name)),a=att.get(normName(t.name));
-  const total=sumOf([t.prof,t.env,t.dev,t.conduct,t.part]);
-  return[i+1,meta.school||'',t.name,genderFor(t),t.prof,t.env,t.dev,t.conduct,t.part,
+ ...std.map((t,i)=>{const r=i+2,o=obs.get(normName(t.name)),a=att.get(normName(t.name)),v=standardsFor(t);
+  const total=sumOf([v.prof,v.env,v.dev,v.conduct,v.part]);
+  return[i+1,meta.school||'',t.name,genderFor(t),v.prof,v.env,v.dev,v.conduct,v.part,
    F(`SUM(E${r}:I${r})`,total),
    o&&likertOf(o.t)!=null?F(`${q(S3)}!Q${o.row}`,likertOf(o.t)):'',
    a&&a.t.taught!=null?F(`${q(S4)}!D${a.row}`,a.t.taught):'']})];
  if(n){const cols=['E','F','G','H','I','J','K','L'];
   const cached=col=>std.map(t=>{const o=obs.get(normName(t.name)),a=att.get(normName(t.name));
-   return{E:t.prof,F:t.env,G:t.dev,H:t.conduct,I:t.part,
-    J:sumOf([t.prof,t.env,t.dev,t.conduct,t.part]),K:likertOf(o&&o.t),L:a?a.t.taught:null}[col]});
+   const v=standardsFor(t);return{E:v.prof,F:v.env,G:v.dev,H:v.conduct,I:v.part,
+    J:sumOf([v.prof,v.env,v.dev,v.conduct,v.part]),K:likertOf(o&&o.t),L:a?a.t.taught:null}[col]});
   s1.push(['','', 'TOTAL','',...cols.map(c=>F(`SUM(${c}2:${c}${last})`,sumOf(cached(c))))]);
   s1.push(['','', 'AVERAGE','',...cols.map(c=>F(`ROUND(AVERAGE(${c}2:${c}${last}),2)`,avgOf(cached(c))))])}
  // Sheet2 school summary: every figure a formula over Sheet1 / attendance
  const genders=std.map(genderFor);
- const s2=[['SN','SCHOOL','MALE','FEMALE','TOTAL TEACHERS','Professional Knowledge','Learning Environment','Professional Development','Conduct','Participation','Grand Total','Lesson Observation (Likert /5) Total','Lesson Observation Average /5','Lesson Attendance (Actual Lessons Taught)'],
+ const s2=[['SN','SCHOOL','MALE','FEMALE','TOTAL TEACHERS','Professional Knowledge (Average)','Learning Environment (Average)','Professional Development (Average)','Conduct (Average)','Participation (Average)','Total (Average)','Lesson Observation (Likert /5) Average','Lesson Attendance (Average Actual Lessons Taught)'],
   [1,meta.school||'',
    F(`COUNTIF(${rng(S1,'D',2,last)},"M")`,genders.filter(g=>g==='M').length),
    F(`COUNTIF(${rng(S1,'D',2,last)},"F")`,genders.filter(g=>g==='F').length),
    F(`COUNTA(${rng(S1,'C',2,last)})`,n),
-   ...['E','F','G','H','I'].map(c=>F(`SUM(${rng(S1,c,2,last)})`,
-     sumOf(std.map(t=>({E:t.prof,F:t.env,G:t.dev,H:t.conduct,I:t.part}[c]))))),
-   F('SUM(F2:J2)',sumOf(std.map(t=>sumOf([t.prof,t.env,t.dev,t.conduct,t.part])))),
-   F(`SUM(${rng(S1,'K',2,last)})`,sumOf(std.map(t=>likertOf((obs.get(normName(t.name))||{}).t)))),
-   F(`ROUND(AVERAGE(${rng(S1,'K',2,last)}),2)`,avgOf(std.map(t=>likertOf((obs.get(normName(t.name))||{}).t)))),
-   F(`SUM(${rng(S1,'L',2,last)})`,sumOf(std.map(t=>{const a=att.get(normName(t.name));return a?a.t.taught:null})))],
-  ['Note: summaries are live formulas over Sheet1, not hard-typed. Lesson Observation on Sheet1 is the Likert scale /5 (= Total /25 divided by 5), linked from the observation sheet. Gender override: Wekati Simon = M. Lesson Attendance = actual lessons taught, linked from the attendance sheet Taught column.']];
+   ...['E','F','G','H','I','J','K','L'].map(c=>F(`ROUND(AVERAGE(${rng(S1,c,2,last)}),2)`,
+     avgOf(std.map(t=>{const o=obs.get(normName(t.name)),a=att.get(normName(t.name)),v=standardsFor(t);
+      return{E:v.prof,F:v.env,G:v.dev,H:v.conduct,I:v.part,J:sumOf([v.prof,v.env,v.dev,v.conduct,v.part]),K:likertOf(o&&o.t),L:a?a.t.taught:null}[c]}))))],
+  ['Note: Sheet2 score columns are AVERAGES over Sheet1 (not totals), so they fit the maximum-score row; MALE/FEMALE/TOTAL TEACHERS are counts. Lesson Observation on Sheet1 is the Likert scale /5 (= Total /25 divided by 5), linked from the observation sheet. Gender override: Wekati Simon = M. Lesson Attendance = actual lessons taught (Sheet2 = average per teacher), linked from the attendance sheet Taught column. Philip Katembu perfect-maximum standards moderated down 0.1 on Sheet1 (Andrés 2026-12-16).']];
  // Observation sheet: K-O original components, P Total formula, Q Likert formula
  const s3=[['SN','NAME','Observer','Status','Date','Class','Subject','Topic','Lesson Topic','Learners','Introduction /4','Content /5','Methods /5','Learner /6','Classroom /5','Total /25','Likert /5 (Total/5)','Observer Summary','Recommendation','Panel Name','Panel Mismatch','Indicator Scores (25)'],
  ...data.observation.map((t,i)=>{const r=i+2,has=[t.intro,t.content,t.methods,t.learner,t.classroom].some(v=>v!=null);
@@ -246,6 +254,9 @@ function sheetRows(data,meta={}){
  const notes=[...data.issues];
  if(std.some(t=>genderFor(t)!==genderMF(t.gender)))
   notes.push('gender override applied: Wekati Simon = M (portal blank/different)');
+ if(std.some(t=>JSON.stringify(standardsFor(t))!==JSON.stringify({prof:t.prof,env:t.env,dev:t.dev,conduct:t.conduct,part:t.part})))
+  notes.push('Philip Katembu moderation applied: perfect-maximum standards decreased 0.1 on Sheet1 (user-directed, not portal)');
+ notes.push('Sheet2 averages: score/Likert/attendance columns are averages over Sheet1, not totals');
  notes.push('formulas normalized: totals/averages/school summary are live formulas with cached values; Sheet1 Lesson Observation = Likert /5 linked from observation sheet; Lesson Attendance = actual lessons taught linked from attendance sheet');
  const val=[['Severity','Flag'],...notes.map(i=>['CHECK',i])];
  return{[S1]:s1,[S2]:s2,[S3]:s3,'OBSERVATION DETAIL':s3d,[S4]:s4,'VALIDATION':val}}
@@ -256,5 +267,5 @@ function exportData(data,meta){const sheets=sheetRows(data,meta);
   wb.Workbook=wb.Workbook||{};wb.Workbook.CalcPr={fullCalcOnLoad:'true'};wb.CalcPr=wb.Workbook.CalcPr; // Excel recalculates; cached values already present
   root.XLSX.writeFile(wb,'TPAD-summary.xlsx')}
  else download('TPAD-summary.tsv',new Blob([Object.entries(sheets).map(([n,r])=>n+'\n'+toTSV(r)).join('\n\n')],{type:'text/tab-separated-values'}))}
-const api={MAX,num,round2,normName,genderMF,genderFor,GENDER_OVERRIDES,formulaCell:F,cellVal,likertOf,validate,dedupe,rosterDiff,tables,parseStandards,parseObservation,parseObservationList,parseObservationView,parseIndicators,summarizeIndicators,mergeObservations,OBS_COMPONENTS,parseAttendance,discoverLinks,crawl,sheetRows,toTSV,exportData};
+const api={MAX,num,round2,normName,genderMF,genderFor,GENDER_OVERRIDES,standardsFor,STANDARD_MAX,formulaCell:F,cellVal,likertOf,validate,dedupe,rosterDiff,tables,parseStandards,parseObservation,parseObservationList,parseObservationView,parseIndicators,summarizeIndicators,mergeObservations,OBS_COMPONENTS,parseAttendance,discoverLinks,crawl,sheetRows,toTSV,exportData};
 root.TPADCore=api;if(typeof module!=='undefined')module.exports=api})(typeof window!=='undefined'?window:globalThis);
