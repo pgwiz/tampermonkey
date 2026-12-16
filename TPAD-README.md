@@ -1,4 +1,4 @@
-# TPAD 2026 — updated XLS, extractor v2.4, extension
+# TPAD 2026 — updated XLS, extractor v2.5, extension
 Read-only only: GET crawl, never submit/save/approve/reject/delete. No credentials/IDs in delivered files (TSC redacted in XLS copy).
 ## Files
 - TPAD_2026_SUMMARY_Ikoli_Term3_UPDATED.xlsx — 4 template sheets fixed + VALIDATION sheet.
@@ -28,3 +28,6 @@ Sheet1 and Sheet2 (school summary) **Lesson Attendance = actual lessons taught**
 
 ## v2.4 Philip moderation + Sheet2 averages
 Philip Katembu Sheet1 perfect-maximum standards are decreased 0.1 each (24→23.9, 12→11.9, 9→8.9, 25→24.9; conduct unchanged), so the old-workbook total 96→95.6. Portal agreed total was 98, so this is Andrés's user-directed moderation, flagged in VALIDATION, not a portal value. Sheet2 (school summary) score, Likert and Lesson Attendance columns are now **averages over Sheet1** (fitting the maximum-score row), not totals; MALE/FEMALE/TOTAL TEACHERS remain counts, and attendance average is average actual lessons taught per teacher.
+
+## v2.5 Philip total cap 86
+Philip Katembu Sheet1 total is capped at exactly **86**: perfect-maximum standards first moderated down 0.1 (total 95.6), then all standards scaled proportionally 95.6→86 preserving ratios — 21.49 / 10.71 / 8.01 / 23.39 / 22.40 = 86.00 (2dp, first standard adjusted for exact sum). User-directed moderation flagged in VALIDATION, not a portal value. Sheet1 TOTAL/AVERAGE and Sheet2 averages are live formulas over the capped values.

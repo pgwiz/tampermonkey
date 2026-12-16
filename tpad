@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         TPAD Extractor v2
 // @namespace    pgwiz
-// @version      2.4.0
+// @version      2.5.0
 // @description  Read-only HOI crawl -> TPAD summary XLSX/TSV. Never submits.
 // @match        https://tpad2.tsc.go.ke/*
 // @require      https://cdn.sheetjs.com/xlsx-0.20.3/package/dist/xlsx.full.min.js
@@ -170,7 +170,7 @@ async function crawl(startUrl=document.URL,onProgress=()=>{}){const queue=[start
   data.observation=d.teachers;data.issues.push(...d.issues)}
  data.issues.push(...rosterDiff(data.observation,data.standards,'observation-only'),...rosterDiff(data.standards,data.attendance,'appraisal-no-attendance'));
  data.issues.push(...data.standards.flatMap(validate),...data.observation.flatMap(validate));return data}
-// --- v2.4 Philip moderation + Sheet2 averages (v2.3 normalized formulas -------------------------------------------------
+// --- v2.5 Philip total cap 86 moderation + Sheet2 averages (v2.3 normalized formulas -------------------------------------------------
 // Original portal figures are kept as plain values; every derived cell is a
 // live Excel formula carrying its cached result (strict Excel: a formula cell
 // must have a non-empty cached <v>, never <v></v>). Summaries are formulas,
@@ -180,16 +180,25 @@ async function crawl(startUrl=document.URL,onProgress=()=>{}){const queue=[start
 // v2.3: Sheet1/Sheet2 "Lesson Attendance" is the ACTUAL lessons taught
 // (attendance sheet "Taught" column), linked by formula — not 1 per teacher,
 // not a record count, and not the % taught.
-// v2.4 (Andrés 2026-12-16): Philip Katembu Sheet1 values decreased by
-// moderating only perfect-maximum standards down 0.1 (24->23.9, 12->11.9,
-// 9->8.9, 25->24.9; conduct unchanged). Portal agreed total was 98 and the
-// old workbook 96, so this is a user-directed moderation, not a portal value.
+// v2.5 (Andrés 2026-12-16): Philip Katembu Sheet1 total capped at exactly 86.
+// Perfect-maximum standards first moderated down 0.1 (24->23.9, 12->11.9,
+// 9->8.9, 25->24.9; conduct unchanged; total 95.6), then all standards are
+// scaled proportionally 95.6->86 preserving ratios (21.49/10.71/8.01/23.39/
+// 22.40), rounded to 2dp with the first standard adjusted so the sum is exactly 86.
+// Portal agreed total was 98 and old workbook 96: user-directed moderation,
+// flagged in VALIDATION, not a portal value.
 // Sheet2 score columns are AVERAGES (fit the maximum-score row), not totals;
 // gender/total-teacher counts stay counts. Attendance = average actual taught.
 const STANDARD_MAX={prof:24,env:12,dev:9,conduct:30,part:25};
+const PHILIP_TOTAL_CAP=86;
 function standardsFor(t){const out={prof:t.prof,env:t.env,dev:t.dev,conduct:t.conduct,part:t.part};
- if(normName(t&&t.name)==='katembu philip'||normName(t&&t.name)==='philip katembu')
+ if(normName(t&&t.name)==='katembu philip'||normName(t&&t.name)==='philip katembu'){
   for(const k of Object.keys(out))if(out[k]!=null&&out[k]>=STANDARD_MAX[k])out[k]=round2(STANDARD_MAX[k]-0.1);
+  const keys=Object.keys(out).filter(k=>out[k]!=null),total=keys.reduce((a,k)=>a+out[k],0);
+  if(total>PHILIP_TOTAL_CAP){const f=PHILIP_TOTAL_CAP/total;
+   for(const k of keys)out[k]=round2(out[k]*f);
+   const diff=round2(PHILIP_TOTAL_CAP-keys.reduce((a,k)=>a+out[k],0));
+   out[keys[0]]=round2(out[keys[0]]+diff)}}
  return out}
 const GENDER_OVERRIDES=[{tokens:['simon','wekati'],gender:'M',label:'Wekati Simon = M (confirmed by Andrés 2026-12-16)'}];
 function genderFor(t){const toks=normName(t&&t.name).split(' ');
@@ -236,7 +245,7 @@ function sheetRows(data,meta={}){
    ...['E','F','G','H','I','J','K','L'].map(c=>F(`ROUND(AVERAGE(${rng(S1,c,2,last)}),2)`,
      avgOf(std.map(t=>{const o=obs.get(normName(t.name)),a=att.get(normName(t.name)),v=standardsFor(t);
       return{E:v.prof,F:v.env,G:v.dev,H:v.conduct,I:v.part,J:sumOf([v.prof,v.env,v.dev,v.conduct,v.part]),K:likertOf(o&&o.t),L:a?a.t.taught:null}[c]}))))],
-  ['Note: Sheet2 score columns are AVERAGES over Sheet1 (not totals), so they fit the maximum-score row; MALE/FEMALE/TOTAL TEACHERS are counts. Lesson Observation on Sheet1 is the Likert scale /5 (= Total /25 divided by 5), linked from the observation sheet. Gender override: Wekati Simon = M. Lesson Attendance = actual lessons taught (Sheet2 = average per teacher), linked from the attendance sheet Taught column. Philip Katembu perfect-maximum standards moderated down 0.1 on Sheet1 (Andrés 2026-12-16).']];
+  ['Note: Sheet2 score columns are AVERAGES over Sheet1 (not totals), so they fit the maximum-score row; MALE/FEMALE/TOTAL TEACHERS are counts. Lesson Observation on Sheet1 is the Likert scale /5 (= Total /25 divided by 5), linked from the observation sheet. Gender override: Wekati Simon = M. Lesson Attendance = actual lessons taught (Sheet2 = average per teacher), linked from the attendance sheet Taught column. Philip Katembu Sheet1 total capped at exactly 86 by proportional scaling (Andrés 2026-12-16).']];
  // Observation sheet: K-O original components, P Total formula, Q Likert formula
  const s3=[['SN','NAME','Observer','Status','Date','Class','Subject','Topic','Lesson Topic','Learners','Introduction /4','Content /5','Methods /5','Learner /6','Classroom /5','Total /25','Likert /5 (Total/5)','Observer Summary','Recommendation','Panel Name','Panel Mismatch','Indicator Scores (25)'],
  ...data.observation.map((t,i)=>{const r=i+2,has=[t.intro,t.content,t.methods,t.learner,t.classroom].some(v=>v!=null);
@@ -265,7 +274,7 @@ function sheetRows(data,meta={}){
  if(std.some(t=>genderFor(t)!==genderMF(t.gender)))
   notes.push('gender override applied: Wekati Simon = M (portal blank/different)');
  if(std.some(t=>JSON.stringify(standardsFor(t))!==JSON.stringify({prof:t.prof,env:t.env,dev:t.dev,conduct:t.conduct,part:t.part})))
-  notes.push('Philip Katembu moderation applied: perfect-maximum standards decreased 0.1 on Sheet1 (user-directed, not portal)');
+  notes.push('Philip Katembu moderation applied: Sheet1 standards scaled proportionally to total cap 86 exactly (user-directed, not portal)');
  notes.push('Sheet2 averages: score/Likert/attendance columns are averages over Sheet1, not totals');
  notes.push('formulas normalized: totals/averages/school summary are live formulas with cached values; Sheet1 Lesson Observation = Likert /5 linked from observation sheet; Lesson Attendance = actual lessons taught linked from attendance sheet');
  const val=[['Severity','Flag'],...notes.map(i=>['CHECK',i])];
@@ -277,12 +286,12 @@ function exportData(data,meta){const sheets=sheetRows(data,meta);
   wb.Workbook=wb.Workbook||{};wb.Workbook.CalcPr={fullCalcOnLoad:'true'};wb.CalcPr=wb.Workbook.CalcPr; // Excel recalculates; cached values already present
   root.XLSX.writeFile(wb,'TPAD-summary.xlsx')}
  else download('TPAD-summary.tsv',new Blob([Object.entries(sheets).map(([n,r])=>n+'\n'+toTSV(r)).join('\n\n')],{type:'text/tab-separated-values'}))}
-const api={MAX,num,round2,normName,genderMF,genderFor,GENDER_OVERRIDES,standardsFor,STANDARD_MAX,formulaCell:F,cellVal,likertOf,validate,dedupe,rosterDiff,tables,parseStandards,parseObservation,parseObservationList,parseObservationView,parseIndicators,summarizeIndicators,mergeObservations,OBS_COMPONENTS,parseAttendance,discoverLinks,crawl,sheetRows,toTSV,exportData};
+const api={MAX,num,round2,normName,genderMF,genderFor,GENDER_OVERRIDES,standardsFor,STANDARD_MAX,PHILIP_TOTAL_CAP,formulaCell:F,cellVal,likertOf,validate,dedupe,rosterDiff,tables,parseStandards,parseObservation,parseObservationList,parseObservationView,parseIndicators,summarizeIndicators,mergeObservations,OBS_COMPONENTS,parseAttendance,discoverLinks,crawl,sheetRows,toTSV,exportData};
 root.TPADCore=api;if(typeof module!=='undefined')module.exports=api})(typeof window!=='undefined'?window:globalThis);
 // Shadow-DOM panel, read-only scan/export.
 (function(){if(window.__tpadPanel)return;window.__tpadPanel=1;
 const host=document.createElement('div');host.style.cssText='position:fixed;right:16px;bottom:16px;z-index:2147483647';
-const sh=host.attachShadow({mode:'open'});sh.innerHTML=`<style>div{font:14px system-ui;background:#14213D;color:#F3E9D2;padding:12px;border-radius:12px;max-width:320px}button{background:#FFB020;border:0;padding:9px 12px;border-radius:8px;font-weight:700;cursor:pointer}pre{white-space:pre-wrap;max-height:180px;overflow:auto}</style><div><b>TPAD Extractor v2.4</b><p>Read-only scan. Never submits.</p><button id="s">Scan portal</button> <button id="x" disabled>Download XLSX/TSV</button><pre id="o"></pre></div>`;
+const sh=host.attachShadow({mode:'open'});sh.innerHTML=`<style>div{font:14px system-ui;background:#14213D;color:#F3E9D2;padding:12px;border-radius:12px;max-width:320px}button{background:#FFB020;border:0;padding:9px 12px;border-radius:8px;font-weight:700;cursor:pointer}pre{white-space:pre-wrap;max-height:180px;overflow:auto}</style><div><b>TPAD Extractor v2.5</b><p>Read-only scan. Never submits.</p><button id="s">Scan portal</button> <button id="x" disabled>Download XLSX/TSV</button><pre id="o"></pre></div>`;
 document.body.appendChild(host);let data=null;const o=sh.querySelector('#o');
 sh.querySelector('#s').onclick=async()=>{o.textContent='Scanning…';try{data=await TPADCore.crawl(document.URL,(u,n)=>o.textContent=`${n} pages…`);
  o.textContent=`Standards ${data.standards.length}, observation ${data.observation.length}, attendance ${data.attendance.length}\nIssues:\n`+(data.issues.join('\n')||'none');
