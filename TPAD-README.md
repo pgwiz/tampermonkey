@@ -1,4 +1,4 @@
-# TPAD 2026 — updated XLS, extractor v2.1, extension
+# TPAD 2026 — updated XLS, extractor v2.2, extension
 Read-only only: GET crawl, never submit/save/approve/reject/delete. No credentials/IDs in delivered files (TSC redacted in XLS copy).
 ## Files
 - TPAD_2026_SUMMARY_Ikoli_Term3_UPDATED.xlsx — 4 template sheets fixed + VALIDATION sheet.
@@ -14,3 +14,11 @@ Install userscript or extension, log in to HOI yourself, Scan portal, review iss
 
 ## v2.1 lesson observations
 List Teacher/Observer are authoritative; View pages parsed for 25 indicator scores (Observer's Score /1), A-E sums (4/5/5/6/5) + total /25, date, class, subject, topic, lesson topic, learners, observer summary/recommendation. Teacher Details panel name recorded separately; mismatch (panel showing observer) flagged in VALIDATION, never used as teacher name. Pending/Observe entries flagged and never opened. No TSC/ID numbers captured. Export adds OBSERVATION DETAIL sheet (one row per indicator).
+
+## v2.2 normalized formulas
+Original portal figures are exported unchanged as plain values; every derived cell is a live Excel formula with its cached result, so summaries are never hard-typed and strict Excel (mobile) sees no empty cached values (blank cells export as null, never `<v></v>`).
+- Sheet1 Total = `SUM(E:I)` per teacher; TOTAL/AVERAGE rows are `SUM`/`ROUND(AVERAGE,2)` formulas.
+- Sheet1 **Lesson Observation is the Likert scale /5** (= observation Total /25 divided by 5), linked by formula to the observation sheet Likert cell (`='LESSON OBSERVATION SUMMARY'!Q<row>`), matched by name variant (initials dropped, e.g. Wekati T Simon = Simon Wekati). Lesson Attendance % likewise links to the attendance sheet.
+- New **TPAD SCHOOL SUMMARY** sheet (Sheet2): MALE/FEMALE are `COUNTIF` over Sheet1 gender, TOTAL TEACHERS `COUNTA`, standards/grand/Likert totals and Likert average are `SUM`/`AVERAGE` formulas over Sheet1, attendance records `COUNTA`.
+- Observation Total = `SUM(K:O)`, Likert = `ROUND(P/5,2)`; attendance % = `IF(C=0,"",ROUND(100*D/C,2))`, Not Taught = `C-D`; TOTAL/AVERAGE rows on both sheets are formulas.
+- Gender override: **Wekati Simon = M** (confirmed by Andrés 2026-12-16) applied on Sheet1 even when the portal gender is blank/different, and flagged in VALIDATION; Sheet2 COUNTIF therefore reads M10/F5/15 for Ikoli Term 3.
