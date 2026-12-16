@@ -160,13 +160,16 @@ async function crawl(startUrl=document.URL,onProgress=()=>{}){const queue=[start
   data.observation=d.teachers;data.issues.push(...d.issues)}
  data.issues.push(...rosterDiff(data.observation,data.standards,'observation-only'),...rosterDiff(data.standards,data.attendance,'appraisal-no-attendance'));
  data.issues.push(...data.standards.flatMap(validate),...data.observation.flatMap(validate));return data}
-// --- v2.2 normalized formulas -------------------------------------------------
+// --- v2.3 normalized formulas -------------------------------------------------
 // Original portal figures are kept as plain values; every derived cell is a
 // live Excel formula carrying its cached result (strict Excel: a formula cell
 // must have a non-empty cached <v>, never <v></v>). Summaries are formulas,
 // never hard-typed. Sheet1 "Lesson Observation" is the Likert scale /5
 // (= observation Total /25 divided by 5, TSC lesson observation form) and
 // links to the observation sheet Likert cell, not a re-typed number.
+// v2.3: Sheet1/Sheet2 "Lesson Attendance" is the ACTUAL lessons taught
+// (attendance sheet "Taught" column), linked by formula — not 1 per teacher,
+// not a record count, and not the % taught.
 const GENDER_OVERRIDES=[{tokens:['simon','wekati'],gender:'M',label:'Wekati Simon = M (confirmed by Andrés 2026-12-16)'}];
 function genderFor(t){const toks=normName(t&&t.name).split(' ');
  for(const o of GENDER_OVERRIDES)if(o.tokens.every(x=>toks.includes(x)))return o.gender;
@@ -188,23 +191,23 @@ function sheetRows(data,meta={}){
  const att=new Map(data.attendance.map((t,i)=>[normName(t.name),{t,row:i+2}]));
  const std=data.standards,n=std.length,last=n+1; // last teacher row on Sheet1
  const rng=(sheet,col,a,b)=>`${q(sheet)}!${col}${a}:${col}${b}`;
- // Sheet1: E-I original standards, J Total formula, K Likert link, L attendance link
- const s1=[['SN','SCHOOL','NAME OF TEACHER','GENDER','Professional Knowledge','Learning Environment','Professional Development','Conduct','Participation','Total','Lesson Observation (Likert /5)','Lesson Attendance %'],
+ // Sheet1: E-I original standards, J Total formula, K Likert link, L actual-lessons-taught link
+ const s1=[['SN','SCHOOL','NAME OF TEACHER','GENDER','Professional Knowledge','Learning Environment','Professional Development','Conduct','Participation','Total','Lesson Observation (Likert /5)','Lesson Attendance (Actual Lessons Taught)'],
  ...std.map((t,i)=>{const r=i+2,o=obs.get(normName(t.name)),a=att.get(normName(t.name));
   const total=sumOf([t.prof,t.env,t.dev,t.conduct,t.part]);
   return[i+1,meta.school||'',t.name,genderFor(t),t.prof,t.env,t.dev,t.conduct,t.part,
    F(`SUM(E${r}:I${r})`,total),
    o&&likertOf(o.t)!=null?F(`${q(S3)}!Q${o.row}`,likertOf(o.t)):'',
-   a?F(`${q(S4)}!E${a.row}`,a.t.pct):'']})];
+   a&&a.t.taught!=null?F(`${q(S4)}!D${a.row}`,a.t.taught):'']})];
  if(n){const cols=['E','F','G','H','I','J','K','L'];
   const cached=col=>std.map(t=>{const o=obs.get(normName(t.name)),a=att.get(normName(t.name));
    return{E:t.prof,F:t.env,G:t.dev,H:t.conduct,I:t.part,
-    J:sumOf([t.prof,t.env,t.dev,t.conduct,t.part]),K:likertOf(o&&o.t),L:a?a.t.pct:null}[col]});
+    J:sumOf([t.prof,t.env,t.dev,t.conduct,t.part]),K:likertOf(o&&o.t),L:a?a.t.taught:null}[col]});
   s1.push(['','', 'TOTAL','',...cols.map(c=>F(`SUM(${c}2:${c}${last})`,sumOf(cached(c))))]);
   s1.push(['','', 'AVERAGE','',...cols.map(c=>F(`ROUND(AVERAGE(${c}2:${c}${last}),2)`,avgOf(cached(c))))])}
  // Sheet2 school summary: every figure a formula over Sheet1 / attendance
  const genders=std.map(genderFor);
- const s2=[['SN','SCHOOL','MALE','FEMALE','TOTAL TEACHERS','Professional Knowledge','Learning Environment','Professional Development','Conduct','Participation','Grand Total','Lesson Observation (Likert /5) Total','Lesson Observation Average /5','Lesson Attendance Records'],
+ const s2=[['SN','SCHOOL','MALE','FEMALE','TOTAL TEACHERS','Professional Knowledge','Learning Environment','Professional Development','Conduct','Participation','Grand Total','Lesson Observation (Likert /5) Total','Lesson Observation Average /5','Lesson Attendance (Actual Lessons Taught)'],
   [1,meta.school||'',
    F(`COUNTIF(${rng(S1,'D',2,last)},"M")`,genders.filter(g=>g==='M').length),
    F(`COUNTIF(${rng(S1,'D',2,last)},"F")`,genders.filter(g=>g==='F').length),
@@ -214,8 +217,8 @@ function sheetRows(data,meta={}){
    F('SUM(F2:J2)',sumOf(std.map(t=>sumOf([t.prof,t.env,t.dev,t.conduct,t.part])))),
    F(`SUM(${rng(S1,'K',2,last)})`,sumOf(std.map(t=>likertOf((obs.get(normName(t.name))||{}).t)))),
    F(`ROUND(AVERAGE(${rng(S1,'K',2,last)}),2)`,avgOf(std.map(t=>likertOf((obs.get(normName(t.name))||{}).t)))),
-   F(`COUNTA(${rng(S4,'B',2,data.attendance.length+1)})`,data.attendance.length)],
-  ['Note: summaries are live formulas over Sheet1, not hard-typed. Lesson Observation on Sheet1 is the Likert scale /5 (= Total /25 divided by 5), linked from the observation sheet. Gender override: Wekati Simon = M.']];
+   F(`SUM(${rng(S1,'L',2,last)})`,sumOf(std.map(t=>{const a=att.get(normName(t.name));return a?a.t.taught:null})))],
+  ['Note: summaries are live formulas over Sheet1, not hard-typed. Lesson Observation on Sheet1 is the Likert scale /5 (= Total /25 divided by 5), linked from the observation sheet. Gender override: Wekati Simon = M. Lesson Attendance = actual lessons taught, linked from the attendance sheet Taught column.']];
  // Observation sheet: K-O original components, P Total formula, Q Likert formula
  const s3=[['SN','NAME','Observer','Status','Date','Class','Subject','Topic','Lesson Topic','Learners','Introduction /4','Content /5','Methods /5','Learner /6','Classroom /5','Total /25','Likert /5 (Total/5)','Observer Summary','Recommendation','Panel Name','Panel Mismatch','Indicator Scores (25)'],
  ...data.observation.map((t,i)=>{const r=i+2,has=[t.intro,t.content,t.methods,t.learner,t.classroom].some(v=>v!=null);
@@ -243,7 +246,7 @@ function sheetRows(data,meta={}){
  const notes=[...data.issues];
  if(std.some(t=>genderFor(t)!==genderMF(t.gender)))
   notes.push('gender override applied: Wekati Simon = M (portal blank/different)');
- notes.push('formulas normalized: totals/averages/school summary are live formulas with cached values; Sheet1 Lesson Observation = Likert /5 linked from observation sheet');
+ notes.push('formulas normalized: totals/averages/school summary are live formulas with cached values; Sheet1 Lesson Observation = Likert /5 linked from observation sheet; Lesson Attendance = actual lessons taught linked from attendance sheet');
  const val=[['Severity','Flag'],...notes.map(i=>['CHECK',i])];
  return{[S1]:s1,[S2]:s2,[S3]:s3,'OBSERVATION DETAIL':s3d,[S4]:s4,'VALIDATION':val}}
 function toTSV(rows){return rows.map(r=>r.map(v=>cellVal(v)??'').join('\t')).join('\n')}

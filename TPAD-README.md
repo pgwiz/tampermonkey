@@ -1,4 +1,4 @@
-# TPAD 2026 — updated XLS, extractor v2.2, extension
+# TPAD 2026 — updated XLS, extractor v2.3, extension
 Read-only only: GET crawl, never submit/save/approve/reject/delete. No credentials/IDs in delivered files (TSC redacted in XLS copy).
 ## Files
 - TPAD_2026_SUMMARY_Ikoli_Term3_UPDATED.xlsx — 4 template sheets fixed + VALIDATION sheet.
@@ -18,7 +18,10 @@ List Teacher/Observer are authoritative; View pages parsed for 25 indicator scor
 ## v2.2 normalized formulas
 Original portal figures are exported unchanged as plain values; every derived cell is a live Excel formula with its cached result, so summaries are never hard-typed and strict Excel (mobile) sees no empty cached values (blank cells export as null, never `<v></v>`).
 - Sheet1 Total = `SUM(E:I)` per teacher; TOTAL/AVERAGE rows are `SUM`/`ROUND(AVERAGE,2)` formulas.
-- Sheet1 **Lesson Observation is the Likert scale /5** (= observation Total /25 divided by 5), linked by formula to the observation sheet Likert cell (`='LESSON OBSERVATION SUMMARY'!Q<row>`), matched by name variant (initials dropped, e.g. Wekati T Simon = Simon Wekati). Lesson Attendance % likewise links to the attendance sheet.
-- New **TPAD SCHOOL SUMMARY** sheet (Sheet2): MALE/FEMALE are `COUNTIF` over Sheet1 gender, TOTAL TEACHERS `COUNTA`, standards/grand/Likert totals and Likert average are `SUM`/`AVERAGE` formulas over Sheet1, attendance records `COUNTA`.
+- Sheet1 **Lesson Observation is the Likert scale /5** (= observation Total /25 divided by 5), linked by formula to the observation sheet Likert cell (`='LESSON OBSERVATION SUMMARY'!Q<row>`), matched by name variant (initials dropped, e.g. Wekati T Simon = Simon Wekati). Lesson Attendance is the **actual lessons taught**, linked by formula to the attendance sheet Taught column (`='LESSON ATTENDANCE SUMMARY'!D<row>`) — not 1 per teacher and not % taught (v2.3).
+- New **TPAD SCHOOL SUMMARY** sheet (Sheet2): MALE/FEMALE are `COUNTIF` over Sheet1 gender, TOTAL TEACHERS `COUNTA`, standards/grand/Likert totals and Likert average are `SUM`/`AVERAGE` formulas over Sheet1, Lesson Attendance (actual lessons taught) `SUM` over Sheet1 (v2.3, not a record count).
 - Observation Total = `SUM(K:O)`, Likert = `ROUND(P/5,2)`; attendance % = `IF(C=0,"",ROUND(100*D/C,2))`, Not Taught = `C-D`; TOTAL/AVERAGE rows on both sheets are formulas.
 - Gender override: **Wekati Simon = M** (confirmed by Andrés 2026-12-16) applied on Sheet1 even when the portal gender is blank/different, and flagged in VALIDATION; Sheet2 COUNTIF therefore reads M10/F5/15 for Ikoli Term 3.
+
+## v2.3 actual lessons taught
+Sheet1 and Sheet2 (school summary) **Lesson Attendance = actual lessons taught** per teacher / school total, formula-linked to the attendance sheet Taught column. Sheet1 TOTAL/AVERAGE are `SUM`/`ROUND(AVERAGE,2)` over that column; Sheet2 is `SUM` over Sheet1. No maximum-score 1 applies to that column.
