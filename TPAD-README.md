@@ -1,4 +1,4 @@
-# TPAD 2026 — updated XLS, extractor v2.3, extension
+# TPAD 2026 — updated XLS, extractor v2.4, extension
 Read-only only: GET crawl, never submit/save/approve/reject/delete. No credentials/IDs in delivered files (TSC redacted in XLS copy).
 ## Files
 - TPAD_2026_SUMMARY_Ikoli_Term3_UPDATED.xlsx — 4 template sheets fixed + VALIDATION sheet.
@@ -25,3 +25,6 @@ Original portal figures are exported unchanged as plain values; every derived ce
 
 ## v2.3 actual lessons taught
 Sheet1 and Sheet2 (school summary) **Lesson Attendance = actual lessons taught** per teacher / school total, formula-linked to the attendance sheet Taught column. Sheet1 TOTAL/AVERAGE are `SUM`/`ROUND(AVERAGE,2)` over that column; Sheet2 is `SUM` over Sheet1. No maximum-score 1 applies to that column.
+
+## v2.4 Philip moderation + Sheet2 averages
+Philip Katembu Sheet1 perfect-maximum standards are decreased 0.1 each (24→23.9, 12→11.9, 9→8.9, 25→24.9; conduct unchanged), so the old-workbook total 96→95.6. Portal agreed total was 98, so this is Andrés's user-directed moderation, flagged in VALIDATION, not a portal value. Sheet2 (school summary) score, Likert and Lesson Attendance columns are now **averages over Sheet1** (fitting the maximum-score row), not totals; MALE/FEMALE/TOTAL TEACHERS remain counts, and attendance average is average actual lessons taught per teacher.
